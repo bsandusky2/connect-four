@@ -1,0 +1,53 @@
+services:
+  game-engine:
+    build: ./game-engine
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  game-engine-mcp:
+    build: ./game-engine-mcp
+    environment:
+      GAME_ENGINE_URL: http://game-engine:8000
+      PORT: 8001
+    ports:
+      - "8001:8001"
+    depends_on:
+      game-engine:
+        condition: service_healthy
+
+  # Reference agent, run twice under different names so `docker compose up`
+  # gives you a ready-made agent-vs-agent matchup out of the box. Copy
+  # agent_template/ to build your own and add it here the same way.
+  agent-reference-a:
+    build: ./agent_template
+    environment:
+      PORT: 8100
+      AGENT_NAME: reference-a
+    ports:
+      - "8101:8100"
+
+  agent-reference-b:
+    build: ./agent_template
+    environment:
+      PORT: 8100
+      AGENT_NAME: reference-b
+    ports:
+      - "8102:8100"
+
+  # Not a long-running service - it plays one match and exits. Run it with:
+  #   docker compose run --rm arena agent-vs-agent --p1-url http://agent-reference-a:8100 --p2-url http://agent-reference-b:8100
+  # or for human-vs-agent, run it with `docker compose run --rm -it ...` so stdin works.
+  # --engine-url defaults to http://game-engine:8000, which already matches
+  # the compose network, so you only need to pass it if you've renamed that
+  # service.
+  arena:
+    build: ./arena
+    depends_on:
+      game-engine:
+        condition: service_healthy
+    profiles: ["tools"]
